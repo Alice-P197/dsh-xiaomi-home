@@ -132,10 +132,13 @@ window.__ModuleLoader__.load({
     const CSS = [
       ':root{--xh-accent:#1677ff}',
       '.xh{--xh-bg:transparent;--xh-card:#ffffff;--xh-fg:#1f2329;--xh-muted:#8a919e;--xh-line:rgba(0,0,0,.07);--xh-chip:#f2f4f7;--xh-accent:#1677ff;--xh-ok:#25a96c;--xh-warn:#e6a23c;--xh-danger:#d9534f;',
-      'color:var(--xh-fg);font-family:inherit;padding:12px 12px 20px;font-size:13px}',
+      'color:var(--xh-fg);font-family:inherit;padding:12px 12px 20px;font-size:13px;height:100%;box-sizing:border-box;overflow-y:auto;overflow-x:hidden}',
       '@media (prefers-color-scheme:dark){.xh{--xh-card:#1e222a;--xh-fg:#e6e8eb;--xh-muted:#9aa3af;--xh-line:rgba(255,255,255,.09);--xh-chip:#2a303a}}',
       '.xh *{box-sizing:border-box}',
-      '.xh-hd{display:flex;align-items:center;gap:8px;margin:0 0 12px}',
+      '.xh-hd{display:flex;align-items:center;gap:8px;margin:0 0 12px;position:sticky;top:0;background:var(--xh-card);border:1px solid var(--xh-line);border-radius:12px;padding:6px 10px;z-index:3}',
+      '.xh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}',
+      '.xh-card.drag-over{outline:2px dashed var(--xh-accent);outline-offset:2px}',
+      '.xh-card[draggable]{cursor:grab}',
       '.xh-title{font-size:15px;font-weight:650;margin:0;letter-spacing:.2px}',
       '.xh-sub{font-size:12px;color:var(--xh-muted);margin-left:auto;white-space:nowrap}',
       '.xh-btn{border:1px solid var(--xh-line);background:var(--xh-card);border-radius:9px;padding:5px 11px;font-size:12px;color:var(--xh-fg);cursor:pointer;transition:background .15s,transform .05s;line-height:1.3}',
@@ -147,7 +150,7 @@ window.__ModuleLoader__.load({
       '.xh-btn:disabled{opacity:.45;cursor:default}',
       '.xh-icobtn{border:none;background:transparent;color:var(--xh-muted);cursor:pointer;padding:4px;border-radius:8px;display:flex;align-items:center;justify-content:center}',
       '.xh-icobtn:hover{background:var(--xh-chip);color:var(--xh-fg)}',
-      '.xh-card{background:var(--xh-card);border:1px solid var(--xh-line);border-radius:14px;padding:12px 14px;margin-bottom:10px;box-shadow:0 1px 2px rgba(0,0,0,.03);transition:box-shadow .2s,border-color .2s}',
+      '.xh-card{background:var(--xh-card);border:1px solid var(--xh-line);border-radius:14px;padding:12px 14px;margin-bottom:0;box-shadow:0 1px 2px rgba(0,0,0,.03);transition:box-shadow .2s,border-color .2s}',
       '.xh-card:hover{box-shadow:0 6px 18px rgba(0,0,0,.07)}',
       '.xh-card.off{opacity:.55}',
       '.xh-row{display:flex;align-items:center;gap:9px}',
@@ -318,8 +321,13 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'xh-props' },
         props.map((p) => {
           const key = p.siid + '-' + p.piid;
-          return h('div', { key, className: 'xh-prop' },
-            h('span', { className: 'k' }, 's' + p.siid + 'p' + p.piid),
+          const label = p.name || ('s' + p.siid + 'p' + p.piid);
+          const enumLabel = p.values
+            ? (p.values.find((v) => v.value === p.value)?.description || null)
+            : null;
+          const shown = enumLabel || (p.value === null || p.value === undefined ? '-' : String(p.value));
+          return h('div', { key, className: 'xh-prop', title: p.format ? p.format : '' },
+            h('span', { className: 'k', style: { maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
             typeof p.value === 'boolean'
               ? h(Toggle, { on: p.value, disabled: busy, onChange: (v) => write(p, v) })
               : h('input', {
@@ -331,13 +339,13 @@ window.__ModuleLoader__.load({
                   },
                   onKeyDown: (e) => { if (e.key === 'Enter') e.target.blur(); },
                 }),
-            h('span', { className: 'v' }, typeof p.value));
+            h('span', { className: 'v' }, shown));
         }));
     }
 
     /* ---------- device cards ---------- */
 
-    function LightCard({ t, d }) {
+    function LightCard({ t, d, drag }) {
       const [state, setState] = useState(null);
       const [bright, setBright] = useState(50);
       const [ct, setCt] = useState(4000);
@@ -382,7 +390,7 @@ window.__ModuleLoader__.load({
         brightTimer.current = setTimeout(() => { void send('ct', v); }, 400);
       };
 
-      return h('div', { className: 'xh-card' + (d.online && !on ? ' off' : '') },
+      return h('div', { className: 'xh-card' + (d.online && !on ? ' off' : ''), ...(drag || {}) },
         h('div', { className: 'xh-row' },
           h('span', { className: 'xh-ico' }, h(KindIcon, { kind: 'light' })),
           h('div', { style: { minWidth: 0, flex: 1 } },
@@ -409,12 +417,13 @@ window.__ModuleLoader__.load({
         open && h(PropSheet, { t, d }));
     }
 
-    function CameraCard({ t, d }) {
+    function CameraCard({ t, d, drag }) {
       const [liveOn, setLiveOn] = useState(false);
       const [src, setSrc] = useState(null);
       const [secs, setSecs] = useState(10);
       const [busy, setBusy] = useState(false);
       const [recs, setRecs] = useState(null);
+      const [recDir, setRecDir] = useState(null);
       // Digital pan/zoom: physical PTZ is unsupported on this model, so the
       // view crops/zooms the received frames instead.
       const [tx, setTx] = useState(0);
@@ -435,18 +444,34 @@ window.__ModuleLoader__.load({
       const resetView = () => { setTx(0); setTy(0); setSc(1); };
 
       const refreshRecs = useCallback(async () => {
-        try { const r = await bj('/api/v1/recordings'); setRecs(r.recordings || []); }
-        catch (e) { setRecs([]); }
+        try {
+          const r = await bj('/api/v1/recordings');
+          setRecs(r.recordings || []);
+          if (r.dir) setRecDir(r.dir);
+        } catch (e) { setRecs([]); }
       }, []);
       useEffect(() => { void refreshRecs(); }, [refreshRecs]);
 
-      const toggleLive = async () => {
-        if (liveOn) { setLiveOn(false); setSrc(null); return; }
-        try {
-          const tok = await ensureToken();
-          setSrc(BASE + '/api/v1/camera/live?fps=2' + (tok ? '&token=' + tok : ''));
-          setLiveOn(true);
-        } catch (e) { alert(e.message); }
+      const toggleLive = () => setLiveOn((v) => !v);
+
+      // Live view = direct go2rtc fast frames (no bridge hop, no token), with
+      // an offscreen preload buffer so refreshes never flicker.
+      const preRef = useRef(null);
+      useEffect(() => {
+        if (!liveOn) { setSrc(null); return; }
+        preRef.current = new Image();
+        preRef.current.onload = () => setSrc(preRef.current.src);
+        const load = () => {
+          if (preRef.current) preRef.current.src = 'http://127.0.0.1:1984/api/frame.jpeg?src=camera&t=' + Date.now();
+        };
+        load();
+        const timer = setInterval(load, 350);
+        return () => { clearInterval(timer); preRef.current = null; };
+      }, [liveOn]);
+
+      const openRecDir = async () => {
+        try { await bj('/api/v1/recordings/open', { method: 'POST', body: '{}' }); }
+        catch (e) { alert(e.message); }
       };
 
       const snapshot = async () => {
@@ -479,7 +504,7 @@ window.__ModuleLoader__.load({
         } catch (e) { alert(e.message); }
       };
 
-      return h('div', { className: 'xh-card' + (d.online ? '' : ' off') },
+      return h('div', { className: 'xh-card' + (d.online ? '' : ' off'), ...(drag || {}) },
         h('div', { className: 'xh-row', style: { marginBottom: 9 } },
           h('span', { className: 'xh-ico' }, h(KindIcon, { kind: 'camera' })),
           h('div', { style: { minWidth: 0, flex: 1 } },
@@ -516,19 +541,22 @@ window.__ModuleLoader__.load({
           h('span', { className: 'xh-kind' }, t('camera.seconds')),
           h('button', { className: 'xh-btn primary', onClick: record, disabled: busy },
             busy ? t('camera.recording') : t('camera.record'))),
-        recs && recs.length > 0
-          ? h('div', { className: 'xh-recs' },
-              recs.slice(0, 4).map((r) => h('div', { key: r.name, className: 'xh-rec' },
+        h('div', { className: 'xh-recs' },
+          h('div', { className: 'xh-rec' },
+            h('span', { className: 'nm', style: { maxWidth: '70%' } }, '📁 ' + (recDir || 'recordings')),
+            h('button', { className: 'xh-btn', style: { padding: '1px 8px', marginLeft: 'auto' }, onClick: openRecDir }, '打开文件夹')),
+          recs && recs.length > 0
+            ? recs.slice(0, 4).map((r) => h('div', { key: r.name, className: 'xh-rec' },
                 h('span', { className: 'nm' }, r.name),
                 h('span', { className: 'sz' }, (r.size / 1024 / 1024).toFixed(2) + ' MB'),
-                h('button', { className: 'xh-btn danger', style: { padding: '1px 8px' }, onClick: () => del(r.name) }, t('camera.delete')))))
-          : h('div', { className: 'xh-recs' }, h('div', { className: 'xh-empty' }, t('camera.empty'))));
+                h('button', { className: 'xh-btn danger', style: { padding: '1px 8px' }, onClick: () => del(r.name) }, t('camera.delete'))))
+            : h('div', { className: 'xh-empty' }, t('camera.empty'))));
     }
 
-    function GenericCard({ t, d }) {
+    function GenericCard({ t, d, drag }) {
       const [open, setOpen] = useState(false);
       const kindLabel = t('kind.' + d.kind) || t('kind.other');
-      return h('div', { className: 'xh-card' + (d.online ? '' : ' off') },
+      return h('div', { className: 'xh-card' + (d.online ? '' : ' off'), ...(drag || {}) },
         h('div', { className: 'xh-row', onClick: () => setOpen(!open), style: { cursor: 'pointer' } },
           h('span', { className: 'xh-ico' }, h(KindIcon, { kind: d.kind })),
           h('div', { style: { minWidth: 0, flex: 1 } },
@@ -544,6 +572,31 @@ window.__ModuleLoader__.load({
       const [health, setHealth] = useState(null);
       const [devices, setDevices] = useState(null);
       const [scanInfo, setScanInfo] = useState(null);
+      // Card order is user-arranged (drag) and persisted per browser.
+      const [cardOrder, setCardOrder] = useState(null);
+      const [dragDid, setDragDid] = useState(null);
+      useEffect(() => {
+        try {
+          const raw = localStorage.getItem('xh-card-order');
+          if (raw) setCardOrder(JSON.parse(raw));
+        } catch (e) { /* ignore */ }
+      }, []);
+      const moveCard = (fromDid, toDid) => {
+        if (!fromDid || fromDid === toDid) return;
+        const base = (cardOrder && cardOrder.length ? cardOrder : (devices || []).map((d) => d.did)).slice();
+        const from = base.indexOf(fromDid);
+        const to = base.indexOf(toDid);
+        if (from < 0 || to < 0) return;
+        base.splice(from, 1);
+        base.splice(to, 0, fromDid);
+        setCardOrder(base);
+        try { localStorage.setItem('xh-card-order', JSON.stringify(base)); } catch (e) { /* ignore */ }
+      };
+
+      const resetLayout = () => {
+        try { localStorage.removeItem('xh-card-order'); } catch (e) { /* ignore */ }
+        setCardOrder(null);
+      };
 
       const refresh = useCallback(async (withPing) => {
         try {
@@ -601,14 +654,37 @@ window.__ModuleLoader__.load({
       } else if (!devices) {
         body = h('div', { className: 'xh-empty' }, t('loading'));
       } else {
-        const order = { light: 0, camera: 1, appliance: 2, router: 3, sensor: 4, other: 5 };
-        const sorted = devices.slice().sort((a, b) => (order[a.kind] ?? 5) - (order[b.kind] ?? 5));
+        const kindRank = { light: 0, camera: 1, appliance: 2, router: 3, sensor: 4, other: 5 };
+        const sorted = devices.slice().sort((a, b) => {
+          const ia = cardOrder ? cardOrder.indexOf(a.did) : -1;
+          const ib = cardOrder ? cardOrder.indexOf(b.did) : -1;
+          if (ia >= 0 && ib >= 0) return ia - ib;
+          if (ia >= 0) return -1;
+          if (ib >= 0) return 1;
+          return (kindRank[a.kind] ?? 5) - (kindRank[b.kind] ?? 5);
+        });
         body = h('div', null,
-          sorted.map((d) => {
-            if (d.kind === 'light') return h(LightCard, { t, key: d.did, d });
-            if (d.kind === 'camera') return h(CameraCard, { t, key: d.did, d });
-            return h(GenericCard, { t, key: d.did, d });
-          }),
+          h('div', { className: 'xh-grid' },
+            sorted.map((d) => {
+              const drag = {
+                draggable: true,
+                onDragStart: (e) => {
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('text/plain', d.did);
+                  setDragDid(d.did);
+                },
+                onDragOver: (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; },
+                onDrop: (e) => {
+                  e.preventDefault();
+                  moveCard(e.dataTransfer.getData('text/plain'), d.did);
+                  setDragDid(null);
+                },
+                onDragEnd: () => setDragDid(null),
+              };
+              if (d.kind === 'light') return h(LightCard, { key: d.did, t, d, drag });
+              if (d.kind === 'camera') return h(CameraCard, { key: d.did, t, d, drag });
+              return h(GenericCard, { key: d.did, t, d, drag });
+            })),
           sorted.length === 0 && h('div', { className: 'xh-warnbox' },
             h('div', null, t('dev.syncFailed')),
             h('button', { className: 'xh-btn primary', onClick: () => void refresh(true) }, t('dev.refresh'))));
@@ -622,6 +698,7 @@ window.__ModuleLoader__.load({
             devices ? devices.length + ' ' + t('dev.units') : ''),
           health && health.signedIn && h('button', { className: 'xh-btn', onClick: scan }, t('dev.scan')),
           health && health.signedIn && h('button', { className: 'xh-btn', onClick: () => void refresh(true) }, t('dev.refresh')),
+          health && health.signedIn && h('button', { className: 'xh-btn', onClick: resetLayout }, '重置布局'),
           health && health.signedIn && h('button', { className: 'xh-btn danger', onClick: logout }, t('logout'))),
         body);
     }
