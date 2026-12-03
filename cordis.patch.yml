@@ -1,0 +1,3 @@
+- insert:
+    - id: xiaomi-home
+      name: '@local/xiaomi-home'
