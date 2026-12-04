@@ -566,6 +566,47 @@ window.__ModuleLoader__.load({
         open && h(PropSheet, { t, d }));
     }
 
+    /* BLE sensors are invisible to the LAN path, so they get their own card with
+       an explicit read action: a BLE read costs a scan window plus a connection
+       (~15s), which must never run on every panel poll. */
+    function SensorCard({ t, d, drag }) {
+      const [reading, setReading] = useState(null);
+      const [err, setErr] = useState(null);
+      const [busy, setBusy] = useState(false);
+      const read = async () => {
+        if (busy) return;
+        setBusy(true);
+        setErr(null);
+        try {
+          const r = await bj('/api/v1/ble/sensors');
+          const list = r.sensors || [];
+          const hit = list.find((s) => String(s.mac).toUpperCase() === String(d.mac).toUpperCase());
+          if (r.ok === false) setErr(r.error || t('sensor.unavailable'));
+          else if (!hit) setErr(t('sensor.notFound'));
+          else if (hit.ok === false) setErr(hit.error || t('sensor.failed'));
+          else setReading(hit);
+        } catch (e) {
+          setErr((e && e.message) || String(e));
+        } finally {
+          setBusy(false);
+        }
+      };
+      return h('div', { className: 'xh-card' + (reading ? '' : ' off'), ...(drag || {}) },
+        h('div', { className: 'xh-row', onClick: read, style: { cursor: 'pointer' } },
+          h('span', { className: 'xh-ico' }, h(KindIcon, { kind: d.kind })),
+          h('div', { style: { minWidth: 0, flex: 1 } },
+            h('div', { className: 'xh-name' }, d.name),
+            h('div', { className: 'xh-kind' },
+              reading
+                ? reading.temperatureC + ' °C · ' + reading.humidityPct + ' %'
+                : busy ? t('sensor.reading') : err ? err : t('sensor.tapHint'))),
+          h('span', { className: 'xh-kind' }, reading ? '↻' : busy ? '…' : '▸')),
+        reading && h('div', {
+          className: 'xh-kind',
+          style: { fontSize: 11, opacity: 0.7, marginTop: 2 },
+        }, t('sensor.battery') + ' ' + (reading.batteryMv / 1000).toFixed(2) + ' V · ' + (reading.raw || '')));
+    }
+
     /* ---------- root panel ---------- */
 
     function XiaomiPanel({ t }) {
@@ -683,6 +724,7 @@ window.__ModuleLoader__.load({
               };
               if (d.kind === 'light') return h(LightCard, { key: d.did, t, d, drag });
               if (d.kind === 'camera') return h(CameraCard, { key: d.did, t, d, drag });
+              if (d.ble) return h(SensorCard, { key: d.did, t, d, drag });
               return h(GenericCard, { key: d.did, t, d, drag });
             })),
           sorted.length === 0 && h('div', { className: 'xh-warnbox' },

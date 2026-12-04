@@ -1,6 +1,6 @@
 {
   "name": "@local/xiaomi-home",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Privacy-hardened control of your Xiaomi smart home from DSH: QR login, LAN device control (miIO), camera snapshot / live view / local recording (go2rtc optional), sidebar panel and agent tools.",
   "private": true,
   "type": "module",

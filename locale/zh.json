@@ -30,6 +30,12 @@
     "camera.done": "录像完成",
     "camera.refresh": "刷新",
     "camera.delete": "删",
-    "camera.cloudHint": "实时画面见下方「摄像头」区块"
+    "camera.cloudHint": "实时画面见下方「摄像头」区块",
+    "sensor.tapHint": "点击读取蓝牙数据",
+    "sensor.reading": "读取中…",
+    "sensor.notFound": "未找到，可能休眠",
+    "sensor.failed": "读取失败",
+    "sensor.unavailable": "蓝牙读取不可用",
+    "sensor.battery": "电量"
   }
 }

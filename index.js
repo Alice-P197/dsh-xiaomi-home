@@ -323,4 +323,40 @@ export function apply(ctx, config = {}) {
       throw new Error('unknown action')
     },
   }))
+
+  ctx.tools.register(defineTool({
+    name: 'xiaomi_sensors',
+    description: 'Read the Xiaomi BLE sensors (temperature/humidity) directly over Bluetooth. action="read" (default) connects to each BLE device in the account and returns temperature, humidity and battery; action="scan" lists nearby BLE advertisements instead. This path is independent of the LAN miIO route — BLE sensors never expose an ip or token, so xiaomi_devices shows them as offline while this still works. Requires Python 3 with the bleak package (set XIAOMI_BLE_PYTHON if the interpreter is not on PATH). Slow: each sensor needs a scan window, so expect ~15-40s.',
+    parameters: {
+      action: { type: 'string', enum: ['read', 'scan'], description: 'read = measurements; scan = nearby advertisements.' },
+      seconds: { type: 'number', description: 'scan only: scan duration in seconds (3-30, default 8).' },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: true,
+        properties: {
+          ok: { type: 'boolean' }, error: { type: 'string' },
+          sensors: { type: 'array', items: { type: 'object', additionalProperties: true } },
+          devices: { type: 'array', items: { type: 'object', additionalProperties: true } },
+        },
+      },
+      render: (_args, value) => [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+    },
+    async execute(args) {
+      const key = await agentAuthKey()
+      if (args.action === 'scan') {
+        const seconds = Math.min(30, Math.max(3, Number(args.seconds) || 8))
+        const r = await bridgeJson('GET', '/api/v1/ble/scan?seconds=' + seconds, undefined, key)
+        return { ok: r.ok !== false, error: r.error ?? undefined, devices: r.devices ?? [] }
+      }
+      const r = await bridgeJson('GET', '/api/v1/ble/sensors', undefined, key)
+      return {
+        ok: r.ok !== false,
+        error: r.error ?? undefined,
+        sensors: r.sensors ?? [],
+        note: r.note,
+      }
+    },
+  }))
 }

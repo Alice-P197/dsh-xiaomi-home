@@ -18,6 +18,45 @@
 - **Agent 工具**：`xiaomi_devices` / `xiaomi_control` / `xiaomi_camera` / `xiaomi_login`——可以直接对 AI 说「打开客厅的灯」「拍一张照片」；
 - **中英文界面**：跟随 DSH 语言设置。
 
+## 蓝牙传感器（v1.1.0）
+
+局域网 miIO 永远看不到 BLE 传感器——它们没有 ip、没有 token，所以 `xiaomi_devices` 里始终是离线状态。v1.1.0 给它们加了一条独立通路：直接连蓝牙读 GATT。
+
+面板上这类设备会显示为带「点击读取」的卡片，按需读取；模型侧通过 `xiaomi_sensors` 工具读取。
+
+### 为什么不需要 beaconkey
+
+实测（米家温湿度计 3 / `MJWSD05MMC`）设备广播只有 **11 字节身份信息**（帧控制 + 产品 ID + 计数器 + MAC），**不含任何读数**，因此不存在"解密广播"这回事；云端 `/v2/device/beaconkey` 等路径也返回 404。真正的读数在私有服务 `ebe0ccb0-7a0a-4b0c-8a1a-6ff2997da3a6` 的特征 `ebe0ccc1-…` 上，**一次普通 GATT 读即可，无需任何密钥**：
+
+```
+[0:2] 温度 int16 LE，0.01 °C
+[2]   湿度 uint8，%
+[3:5] 电池电压 uint16 LE，mV
+```
+
+### 依赖与配置
+
+需要 Python 3 与 `bleak`：
+
+```bash
+pip install bleak
+```
+
+解释器按 `XIAOMI_BLE_PYTHON` → `PYTHON` → `python` → `python3` 依次探测；都不成立时 BLE 功能降级为不可用，其余功能不受影响。
+
+扫描窗口默认 25 秒（`XIAOMI_BLE_SCAN_SECONDS` 可调）：传感器按分钟级占空比广播并休眠，窗口太短会频繁扑空。
+
+### 隐私与 MAC
+
+**代码中不保存任何设备 MAC。** 读取时使用的 MAC 来自扫码登录后从米家云拉取的设备列表（`blt.*` 记录的 `mac` 字段），未登录则无从获得。仓库内的示例一律为占位符 `AA:BB:CC:DD:EE:FF`。
+
+### 已知限制
+
+- Windows WinRT 后端**必须先扫描再连接**，直接用 MAC 会报 device not found。
+- 传感器休眠时读不到，属正常现象，稍后重试或按一下设备按键。
+- 目前只实现温湿度计（`MJWSD05MMC` / LYWSD03MMC 系列）的帧格式；体脂秤等其它 BLE 设备协议不同，暂不支持。
+
+
 ## 安装
 
 ### 方式一：插件市场安装（推荐）

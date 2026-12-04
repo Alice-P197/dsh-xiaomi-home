@@ -30,6 +30,12 @@
     "camera.done": "Recording saved",
     "camera.refresh": "Refresh",
     "camera.delete": "Del",
-    "camera.cloudHint": "Live view is in the Camera section below"
+    "camera.cloudHint": "Live view is in the Camera section below",
+    "sensor.tapHint": "Tap to read over Bluetooth",
+    "sensor.reading": "Reading…",
+    "sensor.notFound": "Not found (may be asleep)",
+    "sensor.failed": "Read failed",
+    "sensor.unavailable": "Bluetooth read unavailable",
+    "sensor.battery": "Battery"
   }
 }
