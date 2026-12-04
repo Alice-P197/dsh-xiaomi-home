@@ -59,27 +59,36 @@ async def scan_devices(seconds: float) -> list:
     return rows
 
 
-async def read_one(mac: str) -> dict:
-    """Scan before connecting: the WinRT backend resolves a bare MAC from the
-    scan cache, and the device may be asleep."""
+async def read_many(macs: list) -> list:
+    """One scan, then connect to every requested sensor.
+
+    Scanning per sensor would multiply the wait by the device count and miss
+    broadcast windows; a single sweep covers all MACs, and the connects are
+    cheap afterwards. Must scan before connecting: the WinRT backend resolves a
+    bare MAC from the scan cache and otherwise reports device-not-found.
+    """
     from bleak import BleakClient, BleakScanner
 
     found = await BleakScanner.discover(timeout=SCAN_SECONDS, return_adv=True)
-    target = None
+    by_mac = {}
     for address, (device, _adv) in found.items():
-        if address.upper() == mac.upper():
-            target = device
-            break
-    if target is None:
-        return {"ok": False, "mac": mac,
-                "error": f"not found within {SCAN_SECONDS:.0f}s (device may be asleep)"}
+        by_mac[address.upper()] = device
 
-    async with BleakClient(target, timeout=30.0) as client:
-        raw = bytes(await client.read_gatt_char(METER_DATA_UUID))
-    payload = decode_meter(raw)
-    if "error" in payload:
-        return {"ok": False, "mac": mac, **payload}
-    return {"ok": True, "mac": mac, **payload}
+    results = []
+    for mac in macs:
+        device = by_mac.get(mac.upper())
+        if device is None:
+            results.append({"ok": False, "mac": mac,
+                            "error": f"not found within {SCAN_SECONDS:.0f}s (device may be asleep)"})
+            continue
+        try:
+            async with BleakClient(device, timeout=30.0) as client:
+                raw = bytes(await client.read_gatt_char(METER_DATA_UUID))
+            payload = decode_meter(raw)
+            results.append({"ok": "error" not in payload, "mac": mac, **payload})
+        except Exception as error:  # one failing sensor must not hide the others
+            results.append({"ok": False, "mac": mac, "error": str(error)[:220]})
+    return results
 
 
 async def main(argv: list) -> int:
@@ -100,12 +109,7 @@ async def main(argv: list) -> int:
         print(json.dumps({"ok": False, "error": "no MAC addresses given"}))
         return 0
 
-    results = []
-    for mac in macs:
-        try:
-            results.append(await read_one(mac))
-        except Exception as error:  # one failing sensor must not hide the others
-            results.append({"ok": False, "mac": mac, "error": str(error)[:220]})
+    results = await read_many(macs)
     print(json.dumps({"ok": True, "sensors": results}, ensure_ascii=False))
     return 0
 
